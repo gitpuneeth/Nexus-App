@@ -4,10 +4,12 @@ import {
   useEffect,
   useState,
   useCallback,
+  useRef,
   type ReactNode,
 } from "react";
 
 import api, { setLogoutHandler } from "../utils/api";
+import { useLiveNotifications } from "../hooks/useLiveNotifications";
 
 import type { AuthContextType, User, Theme, Toast, ToastType } from "../Types/Filtes";
 
@@ -17,30 +19,22 @@ let toastIdCounter = 0;
 
 const VALID_THEMES: Theme[] = ["light", "dark"];
 
-// backend may send theme as undefined/null/garbage - always fall back to "light"
 function normalizeTheme(value: unknown): Theme {
   return VALID_THEMES.includes(value as Theme) ? (value as Theme) : "light";
 }
+const TOKEN_REFRESH_INTERVAL_MS = 12 * 60 * 1000;
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  // ---------------- AUTH ----------------
-
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
   const isAuthenticated = !!user;
 
-  // ---------------- THEME (read from user.info, applied on load/reload) ----------------
-
   const theme: Theme = user?.info.Theme ?? "light";
-
-  
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");
   }, [theme]);
-
-  // ---------------- TOAST ----------------
 
   const [toasts, setToasts] = useState<Toast[]>([]);
 
@@ -52,8 +46,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 3500);
   }, []);
-
-  // ---------------- VERIFY (runs on mount / reload) ----------------
 
   const verify = useCallback(async () => {
     try {
@@ -72,6 +64,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       );
     } catch {
       setUser(null);
+      if (window.location.pathname !== "/") {
+        window.location.href = "/";
+      }
     } finally {
       setLoading(false);
     }
@@ -81,13 +76,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     verify();
   }, [verify]);
 
-  // ---------------- LOGIN ----------------
-
   const login = async () => {
     await verify();
   };
-
-  // ---------------- CLEAR AUTH ----------------
 
   const clearAuth = useCallback(() => {
     setUser(null);
@@ -96,8 +87,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     setLogoutHandler(clearAuth);
   }, [clearAuth]);
-
-  // ---------------- LOGOUT ----------------
 
   const logout = async () => {
     try {
@@ -109,22 +98,41 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  // ---------------- HEARTBEAT (keeps lastActiveAt fresh while logged in) ----------------
+
+  const refreshTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
-    if (!isAuthenticated) return;
+    if (!isAuthenticated) {
+      if (refreshTimerRef.current) clearInterval(refreshTimerRef.current);
+      refreshTimerRef.current = null;
+      return;
+    }
 
-    const ping = () => api.patch("/auth/heartbeat").catch(() => {});
-    ping(); // send immediately when user becomes authenticated
+    refreshTimerRef.current = setInterval(() => {
+      api.post("/auth/refresh").catch(() => {
+        // Swallowed on purpose — if the refresh token itself is dead, the
+        // next real API call will 401 and the interceptor's logoutHandler
+        // will fire. No need to duplicate that logic here.
+      });
+    }, TOKEN_REFRESH_INTERVAL_MS);
 
-    const interval = setInterval(ping, 2 * 60 * 1000); // every 2 minutes
-    return () => clearInterval(interval);
+    return () => {
+      if (refreshTimerRef.current) clearInterval(refreshTimerRef.current);
+      refreshTimerRef.current = null;
+    };
   }, [isAuthenticated]);
 
-  // ---------------- LOCAL SYNC (no API call, other components call their own APIs then patch here) ----------------
+  const {
+    unreadCount,
+    notifications,
+    loadingList,
+    fetchNotifications,
+    markAsRead,
+    markAllAsRead,
+  } = useLiveNotifications(isAuthenticated);
 
   const updateUser: AuthContextType["updateUser"] = useCallback((patch) => {
-    setUser((u:any) => {
+    setUser((u: any) => {
       if (!u) return u;
 
       const { info: infoPatch, ...rest } = patch;
@@ -154,6 +162,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         updateUser,
         toasts,
         showToast,
+        unreadCount,
+        notifications,
+        loadingList,
+        fetchNotifications,
+        markAsRead,
+        markAllAsRead,
       }}
     >
       {children}

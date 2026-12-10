@@ -3,38 +3,11 @@ import { useRef, useState } from "react";
 import api from "../../utils/api";
 import { useAuth } from "../../context/AuthContext";
 import type { Theme } from "../../Types/Filtes";
-
-function Avatar({
-    picture,
-    name,
-    className,
-    textClassName,
-}: {
-    picture?: string;
-    name?: string;
-    className?: string;
-    textClassName?: string;
-}) {
-    const [failed, setFailed] = useState(false);
-
-    if (picture && !failed) {
-        return (
-            <img
-                src={picture}
-                alt={name}
-                referrerPolicy="no-referrer"
-                onError={() => setFailed(true)}
-                className={`w-full h-full object-cover ${className ?? ""}`}
-            />
-        );
-    }
-
-    return <span className={textClassName}>{name?.charAt(0).toUpperCase()}</span>;
-}
+import { UserAvatar } from "../../components/UserAvatar";
 
 function Settings() {
 
-    const { user, theme, logout, updateUser, showToast } = useAuth();
+    const { user, theme, updateUser, showToast } = useAuth();
 
     // ---------------- NAME EDIT ----------------
 
@@ -43,7 +16,7 @@ function Settings() {
     const [savingName, setSavingName] = useState(false);
 
     const handleSaveName = async () => {
-        if (!name.trim()) return;
+        if (!name.trim() || name.trim() === user?.name) return;
         setSavingName(true);
         try {
             const { data } = await api.patch("/auth/user/updateprofile", { name: name.trim() });
@@ -101,7 +74,7 @@ function Settings() {
         e.target.value = ""; // allow re-selecting same file later
     };
 
-    // ---------------- THEME (reads directly from context, no local duplicate state) ----------------
+    // ---------------- THEME ----------------
 
     const [savingTheme, setSavingTheme] = useState(false);
 
@@ -109,10 +82,9 @@ function Settings() {
         if (mode === theme) return;
 
         const prev = theme;
-        updateUser({ info: { Theme: mode } }); // optimistic - context.theme updates immediately
+        updateUser({ info: { Theme: mode } });
         setSavingTheme(true);
         try {
-            // NOTE: key must be lowercase "theme" to match backend's req.body destructuring
             await api.patch("/auth/user/updateprofile", { Theme: mode });
         } catch {
             updateUser({ info: { Theme: prev } });
@@ -160,28 +132,28 @@ function Settings() {
 
     // ---------------- DELETE ACCOUNT ----------------
 
-    const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-    const [deleting, setDeleting] = useState(false);
+    // const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+    // const [deleting, setDeleting] = useState(false);
 
-    const handleDelete = async () => {
-        setDeleting(true);
-        try {
-            await api.delete("/auth/user/account");
-            await logout();
-        } catch {
-            showToast("Failed to delete account", "error");
-            setDeleting(false);
-        }
-    };
+    // const handleDelete = async () => {
+    //     setDeleting(true);
+    //     try {
+    //         await api.delete("/auth/user/account");
+    //         await logout();
+    //     } catch {
+    //         showToast("Failed to delete account", "error");
+    //         setDeleting(false);
+    //     }
+    // };
 
     const isLocal = user?.provider !== "google";
-    const isAdmin = user?.role === "admin";
+    // const isAdmin = user?.role === "admin";
 
     return (
         <div className="w-full min-h-full bg-[var(--bg)] px-4 sm:px-8 py-6 sm:py-8 transition-colors">
             <div className="w-full max-w-5xl mx-auto space-y-6">
 
-                {/* THEME - single line, label left, toggle right */}
+                {/* THEME */}
                 <section className="bg-[var(--card)] border border-[var(--border)] rounded-lg p-5 transition-colors">
                     <div className="flex items-center justify-between gap-4">
                         <div>
@@ -195,9 +167,9 @@ function Settings() {
                             <button
                                 onClick={() => handleUpdateTheme("light")}
                                 disabled={savingTheme}
-                                className={`flex items-center gap-1.5 px-3 h-8 rounded-lg text-xs font-semibold transition disabled:opacity-60 ${theme === "light"
-                                        ? "bg-[#2B2620] text-[#EDE6D6]"
-                                        : "text-[var(--text-muted)] hover:text-[var(--text)]"
+                                className={`flex items-center gap-1.5 px-3 h-8 rounded-lg text-xs font-semibold transition disabled:opacity-60 cursor-pointer ${theme === "light"
+                                    ? "bg-[#2B2620] text-[#EDE6D6]"
+                                    : "text-[var(--text-muted)] hover:text-[var(--text)]"
                                     }`}
                             >
                                 <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
@@ -210,9 +182,9 @@ function Settings() {
                             <button
                                 onClick={() => handleUpdateTheme("dark")}
                                 disabled={savingTheme}
-                                className={`flex items-center gap-1.5 px-3 h-8 rounded-lg text-xs font-semibold transition disabled:opacity-60 ${theme === "dark"
-                                        ? "bg-[#2B2620] text-[#EDE6D6]"
-                                        : "text-[var(--text-muted)] hover:text-[var(--text)]"
+                                className={`flex items-center gap-1.5 px-3 h-8 rounded-lg text-xs font-semibold transition disabled:opacity-60 cursor-pointer ${theme === "dark"
+                                    ? "bg-[#2B2620] text-[#EDE6D6]"
+                                    : "text-[var(--text-muted)] hover:text-[var(--text)]"
                                     }`}
                             >
                                 <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
@@ -232,14 +204,18 @@ function Settings() {
                         {/* Profile photo */}
                         <div className="flex items-center gap-4">
                             <div className="relative shrink-0">
-                                <div className="w-16 h-16 rounded-full bg-[#B98B4E] flex items-center justify-center text-[#2B2620] font-semibold text-lg overflow-hidden">
-                                    <Avatar picture={user?.info.picture} name={user?.name} />
+                                <div className="w-16 h-16 rounded-full bg-white dark:bg-gray-800 flex items-center justify-center text-[#2B2620] font-semibold text-lg overflow-hidden">
+                                    <UserAvatar
+                                        profile={user?.info.picture}
+                                        name={user?.name}
+                                        textClassName="text-lg font-semibold text-[#2B2620] dark:text-[#EDE6D6]"
+                                    />
                                 </div>
 
                                 <button
                                     onClick={handlePhotoClick}
                                     disabled={uploadingPhoto}
-                                    className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-[#2B2620] dark:bg-[#EDE6D6] border-2 border-[var(--card)] flex items-center justify-center text-[#EDE6D6] dark:text-[#2B2620] disabled:opacity-50"
+                                    className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-[#2B2620] dark:bg-[#EDE6D6] border-2 border-[var(--card)] flex items-center justify-center text-[#EDE6D6] dark:text-[#2B2620] disabled:opacity-50 cursor-pointer"
                                 >
                                     <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
                                         <path strokeLinecap="round" strokeLinejoin="round" d="M15.232 5.232l3.536 3.536M9 13l6.586-6.586a2 2 0 112.828 2.828L11.828 15.828H9V13z" />
@@ -277,7 +253,7 @@ function Settings() {
                                         <button
                                             onClick={handleSaveName}
                                             disabled={savingName}
-                                            className="h-9 px-3 rounded-lg bg-[#2B2620] dark:bg-[#EDE6D6] text-[#EDE6D6] dark:text-[#2B2620] text-xs font-semibold disabled:opacity-50"
+                                            className="h-9 px-3 rounded-lg bg-[#2B2620] dark:bg-[#EDE6D6] text-[#EDE6D6] dark:text-[#2B2620] text-xs font-semibold disabled:opacity-50 cursor-pointer transition-colors"
                                         >
                                             Save
                                         </button>
@@ -286,7 +262,7 @@ function Settings() {
                                                 setName(user?.name ?? "");
                                                 setEditingName(false);
                                             }}
-                                            className="h-9 px-3 rounded-lg border border-[var(--border)] text-xs font-semibold text-[var(--text-muted)]"
+                                            className="h-9 px-3 rounded-lg border border-[var(--border)] text-xs font-semibold text-[var(--text-muted)] hover:bg-[var(--bg)] cursor-pointer transition-colors"
                                         >
                                             Cancel
                                         </button>
@@ -296,7 +272,7 @@ function Settings() {
                                         <span className="flex-1 text-sm text-[var(--text)]">{user?.name}</span>
                                         <button
                                             onClick={() => setEditingName(true)}
-                                            className="text-[11px] font-semibold text-[#B98B4E] hover:underline"
+                                            className="text-[11px] font-semibold text-[#B98B4E] hover:underline cursor-pointer"
                                         >
                                             Edit
                                         </button>
@@ -317,8 +293,8 @@ function Settings() {
                             <p className="mt-1">
                                 <span
                                     className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold ${user?.isVerified
-                                            ? "bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400"
-                                            : "bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-400"
+                                        ? "bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400"
+                                        : "bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-400"
                                         }`}
                                 >
                                     {user?.isVerified ? "Verified" : "Pending Verification"}
@@ -334,13 +310,13 @@ function Settings() {
                             </p>
                         </div>
 
-                        {/* Change password - only for local accounts, no old password required */}
+                        {/* Change password - only for local accounts */}
                         {isLocal && (
                             <div className="pt-2 border-t border-[var(--border)]">
                                 {!showPasswordForm ? (
                                     <button
                                         onClick={() => setShowPasswordForm(true)}
-                                        className="text-[11px] font-semibold text-[#B98B4E] hover:underline"
+                                        className="text-[11px] font-semibold text-[#B98B4E] hover:underline cursor-pointer"
                                     >
                                         Change password
                                     </button>
@@ -367,7 +343,7 @@ function Settings() {
                                             <button
                                                 onClick={handleChangePassword}
                                                 disabled={savingPassword}
-                                                className="h-9 px-3 rounded-lg bg-[#2B2620] dark:bg-[#EDE6D6] text-[#EDE6D6] dark:text-[#2B2620] text-xs font-semibold disabled:opacity-50"
+                                                className="h-9 px-3 rounded-lg bg-[#2B2620] dark:bg-[#EDE6D6] text-[#EDE6D6] dark:text-[#2B2620] text-xs font-semibold disabled:opacity-50 cursor-pointer transition-colors"
                                             >
                                                 Update password
                                             </button>
@@ -378,7 +354,7 @@ function Settings() {
                                                     setNewPassword("");
                                                     setConfirmPassword("");
                                                 }}
-                                                className="h-9 px-3 rounded-lg border border-[var(--border)] text-xs font-semibold text-[var(--text-muted)]"
+                                                className="h-9 px-3 rounded-lg border border-[var(--border)] text-xs font-semibold text-[var(--text-muted)] hover:bg-[var(--bg)] cursor-pointer transition-colors"
                                             >
                                                 Cancel
                                             </button>
@@ -391,7 +367,7 @@ function Settings() {
                 </section>
 
                 {/* DANGER ZONE - hidden for admins */}
-                {!isAdmin && (
+                {/* {!isAdmin && (
                     <section className="bg-[var(--card)] border border-red-200 dark:border-red-900/40 rounded-lg p-5 transition-colors">
                         <div className="flex items-center gap-2 mb-2">
                             <h2 className="font-semibold text-sm text-red-700 dark:text-red-400">Danger Zone</h2>
@@ -440,7 +416,7 @@ function Settings() {
                             </div>
                         )}
                     </section>
-                )}
+                )} */}
 
             </div>
         </div>

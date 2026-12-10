@@ -9,7 +9,22 @@ interface UserRow {
     isAdmin: boolean;
     signedwith: string;
     isVerified: boolean;
-    isActive: boolean;
+    last_visited: string;
+}
+
+function isActiveToday(lastVisited: string | null | undefined): boolean {
+    if (!lastVisited) return false;
+
+    const last = new Date(lastVisited);
+    if (Number.isNaN(last.getTime())) return false;
+
+    const now = new Date();
+
+    return (
+        last.getFullYear() === now.getFullYear() &&
+        last.getMonth() === now.getMonth() &&
+        last.getDate() === now.getDate()
+    );
 }
 
 const Overview = () => {
@@ -39,12 +54,12 @@ const Overview = () => {
 
     const stats = useMemo(() => {
         const total = users.length;
-        const active = users.filter((u) => u.isActive).length;
-        const inactive = total - active;
+        const activeToday = users.filter((u) => isActiveToday(u.last_visited)).length;
+        const notActiveToday = total - activeToday;
         const verified = users.filter((u) => u.isVerified).length;
         const unverified = total - verified;
 
-        return { total, active, inactive, verified, unverified };
+        return { total, activeToday, notActiveToday, verified, unverified };
     }, [users]);
 
     const pendingUsers = useMemo(
@@ -55,7 +70,7 @@ const Overview = () => {
     const verifyUser = async (id: string) => {
     try {
         setUpdatingId(id);
-        await api.patch(`/admin/${id}/verify`);
+        await api.patch(`/admin/user/${id}/verify`);
         setUsers((prev) =>
             prev.map((u) => (u.id === id ? { ...u, isVerified: true } : u))
         );
@@ -156,7 +171,7 @@ const Overview = () => {
     }
 
     return (
-        <div className="p-4 md:p-6 space-y-4">
+        <div className="p-4 md:p-6 space-y-4 bg-[var(--bg)]">
 
             {/* KPI Row: 3 cards */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -164,9 +179,9 @@ const Overview = () => {
                 <KpiCard label="Total Users" value={stats.total} accent={accents.total} />
 
                 <SplitKpiCard
-                    title="Active / Inactive"
-                    left={{ label: "Active", value: stats.active, accent: accents.activeGreen }}
-                    right={{ label: "Inactive", value: stats.inactive, accent: accents.inactiveRed }}
+                    title="Active Today / Not Active Today"
+                    left={{ label: "Active Today", value: stats.activeToday, accent: accents.activeGreen }}
+                    right={{ label: "Not Active Today", value: stats.notActiveToday, accent: accents.inactiveRed }}
                 />
 
                 <SplitKpiCard
